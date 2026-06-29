@@ -36,6 +36,12 @@ yarn-error.log*
 # vercel
 .vercel
 
+# cursor / claude local
+.claude/
+
+# typescript build cache
+tsconfig.tsbuildinfo
+
 # python
 .venv/
 scripts/octoparse_scoring/output/

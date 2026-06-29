@@ -1,12 +1,21 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseEnv, MISSING_SUPABASE_ENV_MESSAGE } from "@/lib/env";
 
 export async function updateSession(request: NextRequest) {
+  const env = getSupabaseEnv();
+  if (!env) {
+    return new NextResponse(MISSING_SUPABASE_ENV_MESSAGE, {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    env.url,
+    env.key,
     {
       cookies: {
         getAll() {
