@@ -1,0 +1,4 @@
+business_name,phone,website,address,rating,review_count,category,google_maps_url
+株式会社テストA,03-1111-2222,https://example.com,東京都渋谷区1-1,4.5,8,美容室,https://maps.google.com/
+株式会社テストB,03-1111-2222,https://example.org,東京都渋谷区2-2,4.0,50,飲食,https://maps.google.com/
+株式会社テストC,03-3333-4444,,大阪府大阪市1-1,3.8,5,整骨院,https://maps.google.com/

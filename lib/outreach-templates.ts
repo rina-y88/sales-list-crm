@@ -1,0 +1,81 @@
+import type { Lead } from "@/types/database";
+
+export interface OutreachTemplateVars {
+  company_name: string;
+  representative_name?: string | null;
+  industry?: string | null;
+}
+
+export function buildEmailSubject(vars: OutreachTemplateVars): string {
+  return `【ご提案】${vars.company_name}様のWeb集客・問い合わせ改善について`;
+}
+
+export function buildEmailBody(vars: OutreachTemplateVars): string {
+  const rep = vars.representative_name?.trim();
+  const greeting = rep ? `${vars.company_name}\n${rep} 様` : `${vars.company_name} 御中`;
+  const industryLine = vars.industry
+    ? `${vars.industry}業界の企業様向けに、`
+    : "";
+
+  return `${greeting}
+
+突然のご連絡失礼いたします。
+WEBマーケティング支援を行っております。
+
+${industryLine}貴社のGoogleマップ・公式サイトを拝見し、
+問い合わせ・集客導線の改善余地があると感じ、ご連絡いたしました。
+
+・Google口コミ / MEO の改善
+・スマホ表示・問い合わせフォームの改善
+・LINE / SNS 導線の設計
+
+15分ほどお電話またはオンラインで、
+具体的な改善案をご共有できればと思います。
+
+ご多忙のところ恐れ入りますが、
+ご検討のほどよろしくお願いいたします。`;
+}
+
+export function buildFormBody(vars: OutreachTemplateVars): string {
+  const rep = vars.representative_name?.trim();
+  const greeting = rep ? `${rep} 様` : "ご担当者様";
+
+  return `${greeting}
+
+はじめまして。WEBマーケティング支援の担当です。
+
+貴社（${vars.company_name}）のWebサイト・Googleマップを拝見し、
+問い合わせ導線や集客面で改善の余地があると感じ、ご連絡いたしました。
+
+・Google口コミ / MEO
+・スマホ表示・問い合わせフォーム
+・LINE / SNS 導線
+
+15分程度、改善案をご共有できれば幸いです。
+ご検討よろしくお願いいたします。`;
+}
+
+export function templateVarsFromLead(
+  lead: Pick<Lead, "company_name" | "representative_name" | "industry">
+): OutreachTemplateVars {
+  return {
+    company_name: lead.company_name,
+    representative_name: lead.representative_name,
+    industry: lead.industry,
+  };
+}
+
+export function resolveFormUrl(lead: Pick<Lead, "contact_form_url" | "website">): string | null {
+  const form = lead.contact_form_url?.trim();
+  if (form) return form;
+  const site = lead.website?.trim();
+  if (site) return site;
+  return null;
+}
+
+export function buildMailtoUrl(email: string, subject: string, body: string): string {
+  const params = new URLSearchParams();
+  params.set("subject", subject);
+  params.set("body", body);
+  return `mailto:${encodeURIComponent(email)}?${params.toString()}`;
+}
