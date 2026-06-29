@@ -168,7 +168,7 @@ export default function LoginPage() {
               {mode === "login" && (
                 <button
                   type="button"
-                  className="text-sm text-slate-500 hover:text-slate-700 w-full text-center"
+                  className="text-sm text-blue-600 hover:text-blue-800 underline w-full text-center py-1"
                   onClick={() => {
                     setMode("reset");
                     setError(null);
