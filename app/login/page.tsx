@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -31,10 +31,17 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signedUp, setSignedUp] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlError = params.get("error");
+    if (urlError) setError(urlError);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,6 +49,16 @@ export default function LoginPage() {
     setError(null);
     try {
       const supabase = createClient();
+      if (mode === "reset") {
+        const redirectTo = `${window.location.origin}/auth/callback?next=/auth/reset-password`;
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+          email,
+          { redirectTo }
+        );
+        if (resetError) throw new Error(resetError.message);
+        setResetSent(true);
+        return;
+      }
       if (mode === "login") {
         const { error: signError } = await supabase.auth.signInWithPassword({
           email,
@@ -75,11 +92,28 @@ export default function LoginPage() {
         <CardHeader>
           <CardTitle className="text-xl">営業リスト管理</CardTitle>
           <CardDescription>
-            {mode === "login" ? "ログインしてください" : "アカウントを作成"}
+            {mode === "login"
+              ? "ログインしてください"
+              : mode === "signup"
+                ? "アカウントを作成"
+                : "パスワードリセット"}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {signedUp ? (
+          {resetSent ? (
+            <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded p-3">
+              パスワードリセット用のメールを送信しました。メール内のリンクをクリックし、新しいパスワードを設定してください。
+              <button
+                className="block mt-2 text-blue-600 underline"
+                onClick={() => {
+                  setResetSent(false);
+                  setMode("login");
+                }}
+              >
+                ログインへ
+              </button>
+            </div>
+          ) : signedUp ? (
             <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded p-3">
               確認メールを送信しました。メール内のリンクをクリックしてからログインしてください。
               <button
@@ -102,32 +136,73 @@ export default function LoginPage() {
                   autoComplete="email"
                 />
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="password">パスワード</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
-                />
-              </div>
+              {mode !== "reset" && (
+                <div className="space-y-1">
+                  <Label htmlFor="password">パスワード</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                  />
+                </div>
+              )}
               {error && (
                 <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-2">
                   {error}
                 </p>
               )}
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? "処理中..." : mode === "login" ? "ログイン" : "アカウント作成"}
+                {loading
+                  ? "処理中..."
+                  : mode === "login"
+                    ? "ログイン"
+                    : mode === "signup"
+                      ? "アカウント作成"
+                      : "リセットメールを送信"}
               </Button>
+              {mode === "login" && (
+                <button
+                  type="button"
+                  className="text-sm text-slate-500 hover:text-slate-700 w-full text-center"
+                  onClick={() => {
+                    setMode("reset");
+                    setError(null);
+                  }}
+                >
+                  パスワードを忘れた方はこちら
+                </button>
+              )}
               <button
                 type="button"
                 className="text-sm text-slate-500 hover:text-slate-700 w-full text-center"
-                onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(null); }}
+                onClick={() => {
+                  setMode(
+                    mode === "login" || mode === "reset" ? "signup" : "login"
+                  );
+                  setError(null);
+                }}
               >
-                {mode === "login" ? "アカウントをお持ちでない方はこちら" : "ログインはこちら"}
+                {mode === "signup"
+                  ? "ログインはこちら"
+                  : "アカウントをお持ちでない方はこちら"}
               </button>
+              {mode === "reset" && (
+                <button
+                  type="button"
+                  className="text-sm text-slate-500 hover:text-slate-700 w-full text-center"
+                  onClick={() => {
+                    setMode("login");
+                    setError(null);
+                  }}
+                >
+                  ログインに戻る
+                </button>
+              )}
             </form>
           )}
         </CardContent>
