@@ -3,9 +3,13 @@ import { getLeadStatusOptions } from "@/actions/leadStatusOptions";
 import { getCallResultOptions } from "@/actions/callResultOptions";
 import { getNegotiationLogs } from "@/actions/negotiation";
 import { getContractLogs } from "@/actions/contract";
+import { getDraftsForLead, getSentDraftIds } from "@/actions/outreachDrafts";
 import { LeadDetailClient } from "@/components/leads/LeadDetailClient";
 import { notFound } from "next/navigation";
 import type { LeadsSearchParams } from "@/types/database";
+
+// AI下書き（サイト取得10秒＋生成）のため、サーバーアクションの上限を延ばす
+export const maxDuration = 60;
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -34,7 +38,7 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
   ]);
 
   try {
-    const [data, adjacent, staff, industries, listNames, negotiationLogs, contractLogs] = await Promise.all([
+    const [data, adjacent, staff, industries, listNames, negotiationLogs, contractLogs, drafts, sentDraftIds] = await Promise.all([
       getLead(id),
       getAdjacentLeadIds(id, listParams),
       getDistinctStaff(),
@@ -42,6 +46,8 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
       getDistinctListNames(),
       getNegotiationLogs(id).catch(() => []),
       getContractLogs(id).catch(() => []),
+      getDraftsForLead(id).catch(() => []),
+      getSentDraftIds(id).catch(() => []),
     ]);
     return (
       <LeadDetailClient
@@ -57,6 +63,8 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
         statusOptions={statusOptions}
         negotiationLogs={negotiationLogs}
         contractLogs={contractLogs}
+        drafts={drafts}
+        sentDraftIds={sentDraftIds}
       />
     );
   } catch {

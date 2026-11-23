@@ -4,6 +4,7 @@ import type { Lead } from "@/types/database";
 export const SENDER = {
   company: "PiscaCreate株式会社",
   person: "山田",
+  personFullName: "山田璃菜",
   address: "大阪府茨木市双葉町10-1 茨木東阪急ビル4F",
   tel: "072-600-0269",
   url: "https://pisca-create.com/",
@@ -13,7 +14,7 @@ export const SENDER = {
 /** 本文末尾の署名＋配信停止の案内 */
 export function buildSignature(): string {
   return `――――――――――――――――――――
-${SENDER.company}
+${SENDER.company}　${SENDER.personFullName}
 ${SENDER.address}
 TEL ${SENDER.tel}
 ${SENDER.url}

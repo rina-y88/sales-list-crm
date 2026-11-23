@@ -122,6 +122,38 @@ export interface OutreachLog {
   reply_content: string | null;
   result: string | null;
   memo: string | null;
+  draft_id?: string | null;
+}
+
+/** AI下書きの入口：pisca＝工務店向けWeb診断、miseshirube＝店舗向け口コミサービス */
+export type DraftEntry = "pisca" | "miseshirube";
+export type DraftChannel = "email" | "form";
+export type DraftStatus = "draft" | "approved" | "discarded";
+
+export const DRAFT_ENTRY_LABEL: Record<DraftEntry, string> = {
+  pisca: "Web健康診断",
+  miseshirube: "みせしるべ",
+};
+
+export interface DraftObservation {
+  fact: string;
+  source_url: string;
+}
+
+export interface OutreachDraft {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  lead_id: string;
+  step: number;
+  entry: DraftEntry;
+  channel: DraftChannel;
+  subject: string | null;
+  body: string | null;
+  observations: DraftObservation[];
+  status: DraftStatus;
+  model: string | null;
+  error: string | null;
 }
 
 export interface LeadWithCallLogs extends Lead {

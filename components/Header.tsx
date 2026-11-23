@@ -37,6 +37,9 @@ export function Header({ userEmail }: { userEmail: string }) {
             <Link href="/lists" className="text-sm text-slate-500 hover:text-blue-600 font-medium">
               リスト一覧
             </Link>
+            <Link href="/drafts" className="text-sm text-slate-500 hover:text-blue-600 font-medium">
+              ✨ AI下書き
+            </Link>
             <Link href="/imports" className="text-sm text-slate-500 hover:text-blue-600 font-medium">
               インポート履歴
             </Link>

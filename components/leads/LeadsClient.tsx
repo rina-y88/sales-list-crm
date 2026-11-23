@@ -40,6 +40,8 @@ import { LeadFormDialog } from "./LeadFormDialog";
 import { CsvImportDialog } from "./CsvImportDialog";
 import { ComplianceBadges } from "./ComplianceBadges";
 import { QuickSearchButtons } from "./QuickSearchButtons";
+import { BulkDraftPanel } from "./BulkDraftPanel";
+import { BULK_DRAFT_LIMIT } from "@/lib/constants";
 
 const STATUS_COLORS: Record<string, string> = {
   未対応: "bg-slate-100 text-slate-700",
@@ -80,6 +82,39 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
   const [listNames, setListNames] = useState<string[]>(initialListNames);
 
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null);
+  // まとめてAI下書き用の選択（最大 BULK_DRAFT_LIMIT 件）
+  const [selected, setSelected] = useState<Map<string, string>>(new Map());
+  const [bulkTargets, setBulkTargets] = useState<{ id: string; name: string }[] | null>(null);
+
+  function toggleSelect(lead: Lead, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (checked) {
+        if (next.size >= BULK_DRAFT_LIMIT) {
+          toast.error(`まとめて作れるのは${BULK_DRAFT_LIMIT}件までです`);
+          return prev;
+        }
+        next.set(lead.id, lead.company_name);
+      } else {
+        next.delete(lead.id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectPage(checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const lead of leads) {
+        if (!checked) next.delete(lead.id);
+        else if (next.size < BULK_DRAFT_LIMIT) next.set(lead.id, lead.company_name);
+      }
+      if (checked && leads.some((l) => !next.has(l.id))) {
+        toast.message(`${BULK_DRAFT_LIMIT}件までを選択しました`);
+      }
+      return next;
+    });
+  }
   const [deleting, setDeleting] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showImportDialog, setShowImportDialog] = useState(false);
@@ -226,6 +261,22 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
           )}
         </div>
         <div className="flex gap-2">
+          {selected.size > 0 && (
+            <>
+              <Button
+                size="sm"
+                className="bg-amber-500 hover:bg-amber-600 text-white"
+                onClick={() =>
+                  setBulkTargets([...selected].map(([id, name]) => ({ id, name })))
+                }
+              >
+                ✨ AI下書きをまとめて作る（{selected.size}件）
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
+                選択解除
+              </Button>
+            </>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -348,11 +399,29 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
         {total} 件中 {(page - 1) * perPage + 1}〜{Math.min(page * perPage, total)} 件を表示
       </div>
 
+      {bulkTargets && (
+        <BulkDraftPanel
+          targets={bulkTargets}
+          onClose={() => {
+            setBulkTargets(null);
+            setSelected(new Map());
+          }}
+        />
+      )}
+
       {/* テーブル */}
       <div className="bg-white border rounded-lg overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow className="bg-slate-50">
+              <TableHead className="w-8">
+                <input
+                  type="checkbox"
+                  aria-label="このページをすべて選択"
+                  checked={leads.length > 0 && leads.every((l) => selected.has(l.id))}
+                  onChange={(e) => toggleSelectPage(e.target.checked)}
+                />
+              </TableHead>
               <TableHead className="whitespace-nowrap text-slate-500 w-20">顧客番号</TableHead>
               <TableHead
                 className="cursor-pointer select-none whitespace-nowrap w-16"
@@ -399,7 +468,7 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
           <TableBody>
             {leads.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={11} className="text-center text-slate-400 py-12">
+                <TableCell colSpan={12} className="text-center text-slate-400 py-12">
                   データがありません
                 </TableCell>
               </TableRow>
@@ -409,6 +478,14 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
                   key={lead.id}
                   className={`hover:bg-slate-50 ${lead.status === "対象外" ? "opacity-50" : ""}`}
                 >
+                  <TableCell>
+                    <input
+                      type="checkbox"
+                      aria-label={`${lead.company_name}を選択`}
+                      checked={selected.has(lead.id)}
+                      onChange={(e) => toggleSelect(lead, e.target.checked)}
+                    />
+                  </TableCell>
                   <TableCell className="text-xs font-mono text-slate-400 whitespace-nowrap">
                     {lead.customer_no != null ? `#${String(lead.customer_no).padStart(5, "0")}` : "—"}
                   </TableCell>

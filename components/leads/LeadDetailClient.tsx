@@ -49,8 +49,11 @@ import { InlineResultSelect } from "./InlineResultSelect";
 import { NegotiationSection } from "./NegotiationSection";
 import { ContractSection } from "./ContractSection";
 import { OutreachSection } from "./OutreachSection";
+import { DraftSection } from "./DraftSection";
+import { getOutreachBlockReasons } from "@/lib/outreach-guard";
 import type { CallResultOption } from "@/actions/callResultOptions";
-import type { NegotiationLog, ContractLog, OutreachLog } from "@/types/database";
+import type { NegotiationLog, ContractLog, OutreachLog, OutreachDraft } from "@/types/database";
+import { OUTREACH_STATUS_BY_CHANNEL } from "@/types/database";
 import { PRIMARY_CHANNELS, EMAIL_SOURCES } from "@/types/database";
 import { ComplianceBadges } from "./ComplianceBadges";
 
@@ -93,6 +96,8 @@ interface Props {
   statusOptions?: { id: string; label: string }[];
   negotiationLogs?: NegotiationLog[];
   contractLogs?: ContractLog[];
+  drafts?: OutreachDraft[];
+  sentDraftIds?: string[];
 }
 
 export function LeadDetailClient({
@@ -102,6 +107,8 @@ export function LeadDetailClient({
   statusOptions = LEAD_STATUSES.map((l) => ({ id: l, label: l })),
   negotiationLogs = [],
   contractLogs = [],
+  drafts = [],
+  sentDraftIds = [],
 }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -147,6 +154,9 @@ export function LeadDetailClient({
   });
 
   const [callLogs, setCallLogs] = useState<CallLog[]>(initial.call_logs ?? []);
+  // 下書きから送信済みにした記録をアウトリーチ履歴に反映するため、ここで持つ
+  const [outreachLogs, setOutreachLogs] = useState<OutreachLog[]>(initial.outreach_logs ?? []);
+  const [outreachKey, setOutreachKey] = useState(0);
   const [showCallLogDialog, setShowCallLogDialog] = useState(false);
   const [editingCallLog, setEditingCallLog] = useState<CallLog | undefined>();
   const [deleteCallLogTarget, setDeleteCallLogTarget] = useState<CallLog | null>(null);
@@ -663,11 +673,29 @@ export function LeadDetailClient({
             ad_refusal: form.ad_refusal ?? false,
             email_source: form.email_source ?? null,
           }}
-          initialLogs={initial.outreach_logs ?? []}
+          key={outreachKey}
+          initialLogs={outreachLogs}
           staff={staff}
           onStatusChange={(status) => setForm((prev) => ({ ...prev, status }))}
         />
       </div>
+
+      {/* AI下書き */}
+      <DraftSection
+        leadId={initial.id}
+        initialDrafts={drafts}
+        initialSentDraftIds={sentDraftIds}
+        contactFormUrl={form.contact_form_url || initial.contact_form_url}
+        blockReasons={getOutreachBlockReasons(
+          { opted_out_at: form.opted_out_at ?? null, ad_refusal: form.ad_refusal ?? false },
+          "form"
+        )}
+        onSent={(log) => {
+          setOutreachLogs((prev) => [log, ...prev]);
+          setOutreachKey((k) => k + 1);
+          setForm((prev) => ({ ...prev, status: OUTREACH_STATUS_BY_CHANNEL[log.channel] }));
+        }}
+      />
 
       {/* 通話履歴 */}
       <div className="bg-white border rounded-lg p-6 space-y-4">

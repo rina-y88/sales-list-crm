@@ -3,6 +3,9 @@ import { getLeadStatusOptions } from "@/actions/leadStatusOptions";
 import { LeadsClient } from "@/components/leads/LeadsClient";
 import type { LeadsSearchParams } from "@/types/database";
 
+// まとめてAI下書き（1件ずつサーバーアクションを呼ぶ）のため上限を延ばす
+export const maxDuration = 60;
+
 interface PageProps {
   searchParams: Promise<{
     company_name?: string;
