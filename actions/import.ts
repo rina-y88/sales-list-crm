@@ -14,7 +14,13 @@ import {
 } from "@/lib/lead-scoring";
 import type { HeatRank, Lead } from "@/types/database";
 
-export type ImportRow = Omit<Lead, "id" | "customer_no" | "created_at" | "updated_at">;
+type ComplianceFields = "email_source" | "ad_refusal" | "opted_out_at" | "email_source_note";
+
+export type ImportRow = Omit<
+  Lead,
+  "id" | "customer_no" | "created_at" | "updated_at" | ComplianceFields
+> &
+  Partial<Pick<Lead, ComplianceFields>>;
 
 export interface ImportResult {
   inserted: number;

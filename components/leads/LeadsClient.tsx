@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { LeadFormDialog } from "./LeadFormDialog";
 import { CsvImportDialog } from "./CsvImportDialog";
+import { ComplianceBadges } from "./ComplianceBadges";
 import { QuickSearchButtons } from "./QuickSearchButtons";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -428,6 +429,7 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
                       >
                         {lead.company_name}
                       </Link>
+                      <ComplianceBadges lead={lead} size="sm" />
                       <QuickSearchButtons
                         companyName={lead.company_name}
                         address={lead.address}

@@ -6,6 +6,7 @@ import type { OutreachLog, OutreachChannel, LeadStatus } from "@/types/database"
 import { OUTREACH_STATUS_BY_CHANNEL } from "@/types/database";
 import { DEFAULT_STAFF_NAME } from "@/lib/constants";
 import { updateLead } from "@/actions/leads";
+import { getOutreachBlockReasons } from "@/lib/outreach-guard";
 
 export async function getOutreachLogs(leadId: string): Promise<OutreachLog[]> {
   const supabase = await createClient();
@@ -25,6 +26,19 @@ export async function createOutreachLog(
   options: { updateStatus?: boolean } = { updateStatus: true }
 ) {
   const supabase = await createClient();
+
+  // 送信ガード（特定電子メール法）：配信停止・営業お断り・取得元不明は記録させない
+  const { data: lead, error: leadError } = await supabase
+    .from("leads")
+    .select("opted_out_at, ad_refusal, email_source")
+    .eq("id", leadId)
+    .single();
+  if (leadError) throw new Error(leadError.message);
+  const blockReasons = getOutreachBlockReasons(lead, formData.channel);
+  if (blockReasons.length > 0) {
+    throw new Error(`送信できません：${blockReasons.join(" / ")}`);
+  }
+
   const { data, error } = await supabase
     .from("outreach_logs")
     .insert({

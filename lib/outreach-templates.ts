@@ -1,5 +1,26 @@
 import type { Lead } from "@/types/database";
 
+/** 送信者情報（特定電子メール法の表示義務） */
+export const SENDER = {
+  company: "PiscaCreate株式会社",
+  person: "山田",
+  address: "大阪府茨木市双葉町10-1 茨木東阪急ビル4F",
+  tel: "072-600-0269",
+  url: "https://pisca-create.com/",
+  optOutEmail: "info@pisca-create.com",
+} as const;
+
+/** 本文末尾の署名＋配信停止の案内 */
+export function buildSignature(): string {
+  return `――――――――――――――――――――
+${SENDER.company}
+${SENDER.address}
+TEL ${SENDER.tel}
+${SENDER.url}
+――――――――――――――――――――
+今後のご案内が不要な場合は ${SENDER.optOutEmail} までご連絡ください。`;
+}
+
 export interface OutreachTemplateVars {
   company_name: string;
   representative_name?: string | null;
@@ -20,7 +41,7 @@ export function buildEmailBody(vars: OutreachTemplateVars): string {
   return `${greeting}
 
 突然のご連絡失礼いたします。
-WEBマーケティング支援を行っております。
+${SENDER.company}の${SENDER.person}です。
 
 ${industryLine}貴社のGoogleマップ・公式サイトを拝見し、
 問い合わせ・集客導線の改善余地があると感じ、ご連絡いたしました。
@@ -33,7 +54,9 @@ ${industryLine}貴社のGoogleマップ・公式サイトを拝見し、
 具体的な改善案をご共有できればと思います。
 
 ご多忙のところ恐れ入りますが、
-ご検討のほどよろしくお願いいたします。`;
+ご検討のほどよろしくお願いいたします。
+
+${buildSignature()}`;
 }
 
 export function buildFormBody(vars: OutreachTemplateVars): string {
@@ -42,7 +65,7 @@ export function buildFormBody(vars: OutreachTemplateVars): string {
 
   return `${greeting}
 
-はじめまして。WEBマーケティング支援の担当です。
+はじめまして。${SENDER.company}の${SENDER.person}です。
 
 貴社（${vars.company_name}）のWebサイト・Googleマップを拝見し、
 問い合わせ導線や集客面で改善の余地があると感じ、ご連絡いたしました。
@@ -52,7 +75,9 @@ export function buildFormBody(vars: OutreachTemplateVars): string {
 ・LINE / SNS 導線
 
 15分程度、改善案をご共有できれば幸いです。
-ご検討よろしくお願いいたします。`;
+ご検討よろしくお願いいたします。
+
+${buildSignature()}`;
 }
 
 export function templateVarsFromLead(

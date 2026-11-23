@@ -51,7 +51,8 @@ import { ContractSection } from "./ContractSection";
 import { OutreachSection } from "./OutreachSection";
 import type { CallResultOption } from "@/actions/callResultOptions";
 import type { NegotiationLog, ContractLog, OutreachLog } from "@/types/database";
-import { PRIMARY_CHANNELS } from "@/types/database";
+import { PRIMARY_CHANNELS, EMAIL_SOURCES } from "@/types/database";
+import { ComplianceBadges } from "./ComplianceBadges";
 
 const STATUS_COLORS: Record<string, string> = {
   未対応: "bg-slate-100 text-slate-700 border-slate-200",
@@ -139,6 +140,10 @@ export function LeadDetailClient({
     list_name: initial.list_name ?? "",
     assigned_to: initial.assigned_to ?? "",
     notes: initial.notes ?? "",
+    email_source: initial.email_source ?? null,
+    email_source_note: initial.email_source_note ?? "",
+    ad_refusal: initial.ad_refusal ?? false,
+    opted_out_at: initial.opted_out_at ?? null,
   });
 
   const [callLogs, setCallLogs] = useState<CallLog[]>(initial.call_logs ?? []);
@@ -170,6 +175,10 @@ export function LeadDetailClient({
         google_maps_url: form.google_maps_url || null,
         instagram_url: form.instagram_url || null,
         next_action_note: form.next_action_note || null,
+        email_source: form.email_source || null,
+        email_source_note: form.email_source_note || null,
+        ad_refusal: form.ad_refusal ?? false,
+        opted_out_at: form.opted_out_at || null,
       });
       toast.success("保存しました");
       // router.refresh() を呼ぶと updated_at が更新されて一覧順が変わり
@@ -301,6 +310,7 @@ export function LeadDetailClient({
           >
             {form.status ?? initial.status}
           </span>
+          <ComplianceBadges lead={form} />
           <QuickSearchButtons
             companyName={form.company_name || initial.company_name}
             address={form.address || initial.address}
@@ -549,6 +559,78 @@ export function LeadDetailClient({
             />
           </div>
 
+          {/* 特定電子メール法対応 */}
+          <div className="sm:col-span-2 lg:col-span-3 border rounded-lg p-4 bg-slate-50 space-y-4">
+            <p className="text-sm font-medium text-slate-700">
+              送信可否（特定電子メール法）
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <Label>メールアドレスの取得元</Label>
+                <Select
+                  value={form.email_source ?? ""}
+                  onValueChange={(v) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      email_source: (v || null) as Lead["email_source"],
+                    }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="未設定（メール送信不可）" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">未設定</SelectItem>
+                    {EMAIL_SOURCES.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="sm:col-span-1 lg:col-span-2 space-y-1">
+                <Label>取得元メモ</Label>
+                <Input
+                  value={form.email_source_note ?? ""}
+                  onChange={(e) => set("email_source_note", e.target.value)}
+                  placeholder="例: 2026/11 異業種交流会で名刺交換"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.ad_refusal ?? false}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, ad_refusal: e.target.checked }))
+                  }
+                />
+                「営業お断り」の表記あり
+              </label>
+              <div className="sm:col-span-1 lg:col-span-2 flex items-center gap-3 flex-wrap text-sm">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!!form.opted_out_at}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        opted_out_at: e.target.checked ? new Date().toISOString() : null,
+                      }))
+                    }
+                  />
+                  配信停止の連絡を受けた
+                </label>
+                {form.opted_out_at && (
+                  <span className="text-slate-500">
+                    {new Date(form.opted_out_at).toLocaleString("ja-JP")}
+                  </span>
+                )}
+              </div>
+            </div>
+            <p className="text-xs text-slate-500">
+              変更後は「保存」を押してください。配信停止・営業お断りの場合、メール／フォームの送信記録は作成できません。
+            </p>
+          </div>
+
           <div className="sm:col-span-2 lg:col-span-3 space-y-1">
             <Label>備考</Label>
             <Textarea
@@ -577,6 +659,9 @@ export function LeadDetailClient({
             contact_form_url: form.contact_form_url || initial.contact_form_url,
             website: form.website || initial.website,
             status: form.status ?? initial.status,
+            opted_out_at: form.opted_out_at ?? null,
+            ad_refusal: form.ad_refusal ?? false,
+            email_source: form.email_source ?? null,
           }}
           initialLogs={initial.outreach_logs ?? []}
           staff={staff}

@@ -41,6 +41,22 @@ export const PRIMARY_CHANNELS = [
 
 export type PrimaryChannel = (typeof PRIMARY_CHANNELS)[number];
 
+/** メールアドレスの取得元（特定電子メール法：公表アドレス等の確認用） */
+export type EmailSource =
+  | "business_card"
+  | "public_website"
+  | "contact_form"
+  | "inquiry"
+  | "other";
+
+export const EMAIL_SOURCES: { value: EmailSource; label: string }[] = [
+  { value: "business_card", label: "名刺交換" },
+  { value: "public_website", label: "Webサイトで公表" },
+  { value: "contact_form", label: "問い合わせフォーム" },
+  { value: "inquiry", label: "先方からの問い合わせ" },
+  { value: "other", label: "その他" },
+];
+
 export interface Lead {
   id: string;
   customer_no: number | null;
@@ -68,6 +84,10 @@ export interface Lead {
   list_name: string | null;
   assigned_to: string | null;
   notes: string | null;
+  email_source: EmailSource | null;
+  ad_refusal: boolean;
+  opted_out_at: string | null;
+  email_source_note: string | null;
 }
 
 export interface CallLog {

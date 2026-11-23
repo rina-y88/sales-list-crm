@@ -18,6 +18,7 @@ import {
   templateVarsFromLead,
 } from "@/lib/outreach-templates";
 import { DEFAULT_STAFF_NAME } from "@/lib/constants";
+import { getOutreachBlockReasons } from "@/lib/outreach-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +53,9 @@ interface Props {
     | "contact_form_url"
     | "website"
     | "status"
+    | "opted_out_at"
+    | "ad_refusal"
+    | "email_source"
   >;
   initialLogs: OutreachLog[];
   staff?: string[];
@@ -102,6 +106,8 @@ export function OutreachSection({
   const [deleting, setDeleting] = useState(false);
 
   const formUrl = resolveFormUrl(lead);
+  const emailBlockReasons = getOutreachBlockReasons(lead, "email");
+  const formBlockReasons = getOutreachBlockReasons(lead, "form");
 
   async function handleEmailSend() {
     const email = lead.email?.trim();
@@ -109,15 +115,19 @@ export function OutreachSection({
       toast.error("メールアドレスを基本情報に入力してください");
       return;
     }
+    if (emailBlockReasons.length > 0) {
+      toast.error(emailBlockReasons.join(" / "));
+      return;
+    }
     setSending(true);
     try {
-      window.location.href = buildMailtoUrl(email, emailSubject, emailBody);
       const saved = await createOutreachLog(leadId, {
         channel: "email",
         subject: emailSubject,
         body: emailBody,
         staff_name: staff[0],
       });
+      window.location.href = buildMailtoUrl(email, emailSubject, emailBody);
       setLogs((prev) => [saved, ...prev]);
       onStatusChange?.(OUTREACH_STATUS_BY_CHANNEL.email);
       toast.success("メール送信を記録しました（メールアプリが開きます）");
@@ -133,8 +143,13 @@ export function OutreachSection({
       toast.error("問い合わせフォームURLまたはWebサイトを入力してください");
       return;
     }
+    if (formBlockReasons.length > 0) {
+      toast.error(formBlockReasons.join(" / "));
+      return;
+    }
     setSending(true);
     try {
+      // クリップボード・新規タブはクリック直後でないとブロックされるため先に実行
       await navigator.clipboard.writeText(formBody);
       window.open(formUrl, "_blank", "noopener,noreferrer");
       const saved = await createOutreachLog(leadId, {
@@ -225,6 +240,7 @@ export function OutreachSection({
               メールアドレスが未入力です。基本情報に追加してください。
             </p>
           )}
+          <BlockNotice reasons={emailBlockReasons} />
           <div className="space-y-1">
             <Label>件名</Label>
             <Input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} />
@@ -241,7 +257,7 @@ export function OutreachSection({
           <div className="flex flex-wrap gap-2">
             <Button
               onClick={handleEmailSend}
-              disabled={sending || !lead.email?.trim()}
+              disabled={sending || !lead.email?.trim() || emailBlockReasons.length > 0}
               className="bg-blue-600 hover:bg-blue-700"
             >
               {sending ? "処理中..." : "✉ メール送信して記録"}
@@ -274,6 +290,7 @@ export function OutreachSection({
               問い合わせフォームURL または Webサイトを基本情報に入力してください。
             </p>
           )}
+          <BlockNotice reasons={formBlockReasons} />
           {formUrl && (
             <p className="text-xs text-slate-500">
               送信先:{" "}
@@ -299,7 +316,7 @@ export function OutreachSection({
           <div className="flex flex-wrap gap-2">
             <Button
               onClick={handleFormSend}
-              disabled={sending || !formUrl}
+              disabled={sending || !formUrl || formBlockReasons.length > 0}
               className="bg-violet-600 hover:bg-violet-700"
             >
               {sending ? "処理中..." : "📝 フォームを開いて送信記録"}
@@ -353,6 +370,20 @@ export function OutreachSection({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+function BlockNotice({ reasons }: { reasons: string[] }) {
+  if (reasons.length === 0) return null;
+  return (
+    <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-3 space-y-1">
+      <p className="font-medium">送信できません</p>
+      <ul className="list-disc pl-5">
+        {reasons.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
     </div>
   );
 }
