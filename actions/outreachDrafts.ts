@@ -6,6 +6,7 @@ import { getOutreachBlockReasons } from "@/lib/outreach-guard";
 import { buildSignature } from "@/lib/outreach-templates";
 import { decideEntry, isMedicalIndustry } from "@/lib/outreach-entry";
 import { fetchSiteText } from "@/lib/site-text";
+import { findContactFormUrl } from "@/lib/contact-form-finder";
 import { generateSalesDraft, hasAnthropicKey, SalesDraftError } from "@/lib/ai/sales-draft";
 import { createOutreachLog } from "@/actions/outreachLogs";
 import { DRAFT_STEP_MIN_DAYS, MISESHIRUBE_LINE_URL } from "@/lib/constants";
@@ -18,7 +19,7 @@ import type {
 } from "@/types/database";
 
 export type DraftResult =
-  | { ok: true; draft: OutreachDraft }
+  | { ok: true; draft: OutreachDraft; foundContactFormUrl?: string }
   | { ok: false; reason: string };
 
 export type PendingDraft = OutreachDraft & {
@@ -134,12 +135,23 @@ export async function createDraftForLead(
 
   // 4. チャネル
   let channel: DraftChannel | null = null;
+  let foundContactFormUrl: string | undefined;
   if (lead.email?.trim() && lead.email_source) channel = "email";
   else if (lead.contact_form_url?.trim()) channel = "form";
+  else if (lead.website?.trim()) {
+    // フォームURLが空なら、サイトから探して保存してから続ける
+    const found = await findContactFormUrl(lead.website, 20_000).catch(() => null);
+    if (found) {
+      await supabase.from("leads").update({ contact_form_url: found.url }).eq("id", leadId);
+      lead.contact_form_url = found.url;
+      foundContactFormUrl = found.url;
+      channel = "form";
+    }
+  }
   if (!channel) {
     return {
       ok: false,
-      reason: "送り先がありません（メールアドレス＋取得元、または問い合わせフォームURLが必要）",
+      reason: "送り先がありません（メールアドレス＋取得元、または問い合わせフォームURLが必要。サイトからもフォームが見つかりませんでした）",
     };
   }
   const channelBlocks = getOutreachBlockReasons(lead, channel);
@@ -228,7 +240,7 @@ export async function createDraftForLead(
   if (insertError) return { ok: false, reason: insertError.message };
 
   revalidateDraftPaths(leadId);
-  return { ok: true, draft: draft as OutreachDraft };
+  return { ok: true, draft: draft as OutreachDraft, foundContactFormUrl };
 }
 
 // -------------------- 更新 --------------------

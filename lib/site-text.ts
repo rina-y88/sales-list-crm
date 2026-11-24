@@ -57,18 +57,20 @@ export function htmlToText(html: string): string {
   return text;
 }
 
-/**
- * 相手のサイトのトップページを取得して本文テキストにする。
- * 取れなければ null（呼び出し側はサイト情報なしで続行する）。
- */
-export async function fetchSiteText(website: string | null | undefined): Promise<SiteText | null> {
-  if (!website) return null;
-  const url = isFetchableUrl(website);
+export { isFetchableUrl };
+
+/** HTML を取得する（リダイレクト後のURLつき）。取れなければ null */
+export async function fetchHtml(
+  raw: string | null | undefined,
+  timeoutMs: number = TIMEOUT_MS
+): Promise<{ url: string; html: string } | null> {
+  if (!raw) return null;
+  const url = isFetchableUrl(raw);
   if (!url) return null;
 
   try {
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       redirect: "follow",
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; PiscaCreateSalesCRM/1.0)",
@@ -80,12 +82,20 @@ export async function fetchSiteText(website: string | null | undefined): Promise
     if (!res.ok) return null;
     const type = res.headers.get("content-type") ?? "";
     if (type && !type.includes("html")) return null;
-
-    const html = await res.text();
-    const text = htmlToText(html).slice(0, MAX_CHARS);
-    if (!text) return null;
-    return { url: res.url || url.toString(), text };
+    return { url: res.url || url.toString(), html: await res.text() };
   } catch {
     return null;
   }
+}
+
+/**
+ * 相手のサイトのトップページを取得して本文テキストにする。
+ * 取れなければ null（呼び出し側はサイト情報なしで続行する）。
+ */
+export async function fetchSiteText(website: string | null | undefined): Promise<SiteText | null> {
+  const page = await fetchHtml(website);
+  if (!page) return null;
+  const text = htmlToText(page.html).slice(0, MAX_CHARS);
+  if (!text) return null;
+  return { url: page.url, text };
 }

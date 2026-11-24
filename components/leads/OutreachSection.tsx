@@ -19,6 +19,11 @@ import {
 } from "@/lib/outreach-templates";
 import { DEFAULT_STAFF_NAME } from "@/lib/constants";
 import { getOutreachBlockReasons } from "@/lib/outreach-guard";
+import {
+  buildAutofillPayload,
+  openFormWithAutofill,
+  useAutofillExtension,
+} from "@/lib/form-autofill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,6 +111,7 @@ export function OutreachSection({
   const [deleting, setDeleting] = useState(false);
 
   const formUrl = resolveFormUrl(lead);
+  const autofill = useAutofillExtension();
   const emailBlockReasons = getOutreachBlockReasons(lead, "email");
   const formBlockReasons = getOutreachBlockReasons(lead, "form");
 
@@ -150,8 +156,14 @@ export function OutreachSection({
     setSending(true);
     try {
       // クリップボード・新規タブはクリック直後でないとブロックされるため先に実行
-      await navigator.clipboard.writeText(formBody);
-      window.open(formUrl, "_blank", "noopener,noreferrer");
+      if (autofill) {
+        // 拡張がタブを開いて入力する（拡張側で開くのでポップアップブロックはかからない）
+        navigator.clipboard.writeText(formBody).catch(() => {});
+        await openFormWithAutofill(formUrl, buildAutofillPayload(formBody));
+      } else {
+        await navigator.clipboard.writeText(formBody);
+        window.open(formUrl, "_blank", "noopener,noreferrer");
+      }
       const saved = await createOutreachLog(leadId, {
         channel: "form",
         body: formBody,
@@ -159,7 +171,11 @@ export function OutreachSection({
       });
       setLogs((prev) => [saved, ...prev]);
       onStatusChange?.(OUTREACH_STATUS_BY_CHANNEL.form);
-      toast.success("文面をコピーしました。フォームを開いて貼り付けて送信してください");
+      toast.success(
+        autofill
+          ? "フォームを開いて入力しました。内容を確認して、送信はご自身で押してください"
+          : "文面をコピーしました。フォームを開いて貼り付けて送信してください"
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "記録に失敗しました");
     } finally {
@@ -319,7 +335,7 @@ export function OutreachSection({
               disabled={sending || !formUrl || formBlockReasons.length > 0}
               className="bg-violet-600 hover:bg-violet-700"
             >
-              {sending ? "処理中..." : "📝 フォームを開いて送信記録"}
+              {sending ? "処理中..." : autofill ? "📝 フォームを開いて自動入力＋送信記録" : "📝 フォームを開いて送信記録"}
             </Button>
             <Button
               type="button"

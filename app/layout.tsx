@@ -11,6 +11,8 @@ const geistSans = Geist({
 export const metadata: Metadata = {
   title: "営業リスト管理",
   description: "営業リスト管理（簡易CRM）",
+  // Chrome拡張（extension/）がこのページをCRMと認識するための目印
+  other: { "pisca-crm-autofill": "1" },
 };
 
 export default function RootLayout({

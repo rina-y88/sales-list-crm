@@ -41,6 +41,7 @@ import { CsvImportDialog } from "./CsvImportDialog";
 import { ComplianceBadges } from "./ComplianceBadges";
 import { QuickSearchButtons } from "./QuickSearchButtons";
 import { BulkDraftPanel } from "./BulkDraftPanel";
+import { BulkFormFinderPanel } from "./BulkFormFinderPanel";
 import { BULK_DRAFT_LIMIT } from "@/lib/constants";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -85,6 +86,9 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
   // まとめてAI下書き用の選択（最大 BULK_DRAFT_LIMIT 件）
   const [selected, setSelected] = useState<Map<string, string>>(new Map());
   const [bulkTargets, setBulkTargets] = useState<{ id: string; name: string }[] | null>(null);
+  const [formFinderTargets, setFormFinderTargets] = useState<{ id: string; name: string }[] | null>(
+    null
+  );
 
   function toggleSelect(lead: Lead, checked: boolean) {
     setSelected((prev) => {
@@ -272,6 +276,17 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
               >
                 ✨ AI下書きをまとめて作る（{selected.size}件）
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-violet-700 border-violet-200 hover:bg-violet-50"
+                disabled={!!bulkTargets || !!formFinderTargets}
+                onClick={() =>
+                  setFormFinderTargets([...selected].map(([id, name]) => ({ id, name })))
+                }
+              >
+                🔍 フォームURLを探す（{selected.size}件）
+              </Button>
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
                 選択解除
               </Button>
@@ -398,6 +413,17 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
       <div className="text-sm text-slate-500">
         {total} 件中 {(page - 1) * perPage + 1}〜{Math.min(page * perPage, total)} 件を表示
       </div>
+
+      {formFinderTargets && (
+        <BulkFormFinderPanel
+          targets={formFinderTargets}
+          onClose={() => {
+            setFormFinderTargets(null);
+            setSelected(new Map());
+            router.refresh();
+          }}
+        />
+      )}
 
       {bulkTargets && (
         <BulkDraftPanel

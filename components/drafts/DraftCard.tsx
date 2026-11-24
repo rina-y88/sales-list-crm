@@ -12,6 +12,11 @@ import {
 } from "@/actions/outreachDrafts";
 import type { OutreachDraft, OutreachLog } from "@/types/database";
 import { DRAFT_ENTRY_LABEL } from "@/types/database";
+import {
+  buildAutofillPayload,
+  openFormWithAutofill,
+  useAutofillExtension,
+} from "@/lib/form-autofill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,6 +68,7 @@ export function DraftCard({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(!compact);
+  const autofill = useAutofillExtension();
 
   const dirty = subject !== (draft.subject ?? "") || body !== (draft.body ?? "");
   const isEmail = draft.channel === "email";
@@ -123,6 +129,18 @@ export function DraftCard({
       toast.success("送信済みとして記録しました");
       onSent?.(res.log);
     });
+
+  async function handleOpenForm() {
+    if (!contactFormUrl) return;
+    // 自動入力できなかった欄のために、本文もコピーしておく（クリック直後でないと失敗する）
+    navigator.clipboard.writeText(draft.body ?? "").catch(() => {});
+    try {
+      await openFormWithAutofill(contactFormUrl, buildAutofillPayload(draft.body ?? "", draft.subject));
+      toast.success("フォームを開いて入力しました。内容を確認して、送信はご自身で押してください");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "フォームを開けませんでした");
+    }
+  }
 
   async function copy(text: string, label: string) {
     try {
@@ -232,6 +250,12 @@ export function DraftCard({
         </div>
       )}
 
+      {!sent && draft.status === "approved" && !isEmail && contactFormUrl && !autofill && (
+        <p className="text-xs text-slate-500">
+          Chrome拡張「PiscaCreate フォーム自動入力」を入れると、フォームを開いたときに会社名・お名前・本文などが自動で入ります（extension/README.md）。
+        </p>
+      )}
+
       {error && (
         <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2">{error}</p>
       )}
@@ -275,7 +299,17 @@ export function DraftCard({
               <Button size="sm" variant="outline" onClick={() => copy(draft.body ?? "", "本文")}>
                 本文をコピー
               </Button>
-              {!isEmail && contactFormUrl && (
+              {!isEmail && contactFormUrl && autofill && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-violet-700 border-violet-200 hover:bg-violet-50"
+                  onClick={handleOpenForm}
+                >
+                  フォームを開いて自動入力 ↗
+                </Button>
+              )}
+              {!isEmail && contactFormUrl && !autofill && (
                 <a
                   href={contactFormUrl}
                   target="_blank"

@@ -16,6 +16,8 @@ interface Props {
   contactFormUrl: string | null;
   /** 画面上の入力から、今すぐ止まる理由（配信停止など） */
   blockReasons: string[];
+  /** 下書き作成のついでにサイトからフォームURLが見つかったとき */
+  onContactFormFound?: (url: string) => void;
   onSent?: (log: OutreachLog) => void;
 }
 
@@ -25,6 +27,7 @@ export function DraftSection({
   initialSentDraftIds,
   contactFormUrl,
   blockReasons,
+  onContactFormFound,
   onSent,
 }: Props) {
   const [drafts, setDrafts] = useState<OutreachDraft[]>(initialDrafts);
@@ -43,6 +46,10 @@ export function DraftSection({
         return;
       }
       setDrafts((prev) => [res.draft, ...prev]);
+      if (res.foundContactFormUrl) {
+        onContactFormFound?.(res.foundContactFormUrl);
+        toast.info("サイトから問い合わせフォームURLを見つけて保存しました");
+      }
       toast.success(`${res.draft.step}通目の下書きを作りました`);
     } catch (err) {
       setReason(err instanceof Error ? err.message : "下書きの作成に失敗しました");

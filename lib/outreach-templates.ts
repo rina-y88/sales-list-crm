@@ -11,6 +11,23 @@ export const SENDER = {
   optOutEmail: "info@pisca-create.com",
 } as const;
 
+/** 問い合わせフォームの自動入力に使う送信者情報（フォームの各欄に入る） */
+export const FORM_SENDER = {
+  company: SENDER.company,
+  companyKana: "ピスカクリエイト",
+  lastName: "山田",
+  firstName: "璃菜",
+  lastNameKana: "ヤマダ",
+  firstNameKana: "リナ",
+  email: SENDER.optOutEmail,
+  tel: SENDER.tel,
+  /** 郵便番号（未設定なら空のまま入力しない） */
+  zip: "",
+  prefecture: "大阪府",
+  address: SENDER.address,
+  url: SENDER.url,
+} as const;
+
 /** 本文末尾の署名＋配信停止の案内 */
 export function buildSignature(): string {
   return `――――――――――――――――――――

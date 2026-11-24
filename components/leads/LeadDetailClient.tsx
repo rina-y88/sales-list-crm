@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { updateLead } from "@/actions/leads";
+import { findContactFormForLead } from "@/actions/contactForm";
 import { deleteCallLog, updateCallLog } from "@/actions/callLogs";
 import type { Lead, CallLog } from "@/types/database";
 import { PREFECTURES, LEAD_STATUSES, CALL_RESULTS, HEAT_RANKS } from "@/types/database";
@@ -165,6 +166,28 @@ export function LeadDetailClient({
 
   function set(key: keyof Lead, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  const [findingForm, setFindingForm] = useState(false);
+  async function handleFindContactForm() {
+    setFindingForm(true);
+    try {
+      const res = await findContactFormForLead(initial.id, form.website || null);
+      if (!res.ok) {
+        toast.error(res.reason);
+        return;
+      }
+      set("contact_form_url", res.url);
+      toast.success(
+        res.verified
+          ? "フォームURLを見つけて保存しました"
+          : "それらしいページを保存しました（フォームがあるか開いて確認してください）"
+      );
+    } catch {
+      toast.error("フォームを探せませんでした");
+    } finally {
+      setFindingForm(false);
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -455,7 +478,20 @@ export function LeadDetailClient({
             />
           </div>
           <div className="space-y-1">
-            <Label>問い合わせフォームURL</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label>問い合わせフォームURL</Label>
+              {!form.contact_form_url && (
+                <button
+                  type="button"
+                  onClick={handleFindContactForm}
+                  disabled={findingForm || !form.website}
+                  className="text-xs text-violet-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+                  title={form.website ? "" : "先にWebサイトを入力してください"}
+                >
+                  {findingForm ? "探しています...（最大30秒）" : "🔍 サイトから探す"}
+                </button>
+              )}
+            </div>
             <Input
               value={form.contact_form_url ?? ""}
               onChange={(e) => set("contact_form_url", e.target.value)}
@@ -686,6 +722,7 @@ export function LeadDetailClient({
         initialDrafts={drafts}
         initialSentDraftIds={sentDraftIds}
         contactFormUrl={form.contact_form_url || initial.contact_form_url}
+        onContactFormFound={(url) => set("contact_form_url", url)}
         blockReasons={getOutreachBlockReasons(
           { opted_out_at: form.opted_out_at ?? null, ad_refusal: form.ad_refusal ?? false },
           "form"
