@@ -46,6 +46,8 @@ OPENAI_API_KEY=sk-...
 
 > **架電録音**: `014_call_recording.sql` 実行後、リード詳細の通話履歴から録音できます。文字起こしには `OPENAI_API_KEY` が必要です。
 
+> **文面テンプレート**: `018_outreach_templates.sql` 実行後、リード詳細のメール・フォームタブでテンプレートの選択・追加・編集ができます（未実行の間は標準文面のみ）。
+
 > **重要**: URL は Supabase ダッシュボード → **Project Settings → API** の **Project URL** をそのままコピーしてください。  
 > 存在しないプロジェクト ID だとログインは必ず失敗します（ブラウザから Supabase に届きません）。
 

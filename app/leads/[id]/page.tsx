@@ -3,6 +3,7 @@ import { getLeadStatusOptions } from "@/actions/leadStatusOptions";
 import { getCallResultOptions } from "@/actions/callResultOptions";
 import { getNegotiationLogs } from "@/actions/negotiation";
 import { getContractLogs } from "@/actions/contract";
+import { getOutreachTemplates } from "@/actions/outreachTemplates";
 import { getDraftsForLead, getSentDraftIds } from "@/actions/outreachDrafts";
 import { LeadDetailClient } from "@/components/leads/LeadDetailClient";
 import { notFound } from "next/navigation";
@@ -32,9 +33,10 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
   };
 
   // callResultOptions は notFound の外で取得（テーブル未作成でも 404 にしない）
-  const [callResultOptions, statusOptions] = await Promise.all([
+  const [callResultOptions, statusOptions, outreachTemplates] = await Promise.all([
     getCallResultOptions(),
     getLeadStatusOptions(),
+    getOutreachTemplates().catch(() => undefined),
   ]);
 
   try {
@@ -65,6 +67,7 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
         contractLogs={contractLogs}
         drafts={drafts}
         sentDraftIds={sentDraftIds}
+        outreachTemplates={outreachTemplates}
       />
     );
   } catch {

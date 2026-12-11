@@ -8,6 +8,7 @@ import { updateLead } from "@/actions/leads";
 import { findContactFormForLead } from "@/actions/contactForm";
 import { deleteCallLog, updateCallLog } from "@/actions/callLogs";
 import type { Lead, CallLog } from "@/types/database";
+import type { OutreachTemplatesResult } from "@/actions/outreachTemplates";
 import { PREFECTURES, LEAD_STATUSES, CALL_RESULTS, HEAT_RANKS } from "@/types/database";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,6 +100,7 @@ interface Props {
   contractLogs?: ContractLog[];
   drafts?: OutreachDraft[];
   sentDraftIds?: string[];
+  outreachTemplates?: OutreachTemplatesResult;
 }
 
 export function LeadDetailClient({
@@ -110,6 +112,7 @@ export function LeadDetailClient({
   contractLogs = [],
   drafts = [],
   sentDraftIds = [],
+  outreachTemplates,
 }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -712,6 +715,7 @@ export function LeadDetailClient({
           key={outreachKey}
           initialLogs={outreachLogs}
           staff={staff}
+          outreachTemplates={outreachTemplates}
           onStatusChange={(status) => setForm((prev) => ({ ...prev, status }))}
         />
       </div>

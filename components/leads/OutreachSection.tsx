@@ -10,14 +10,21 @@ import {
 import type { Lead, OutreachLog, OutreachChannel } from "@/types/database";
 import { OUTREACH_STATUS_BY_CHANNEL } from "@/types/database";
 import {
-  buildEmailSubject,
-  buildEmailBody,
-  buildFormBody,
   buildMailtoUrl,
+  renderTemplate,
+  builtinTemplate,
+  BUILTIN_TEMPLATE_ID,
+  type OutreachTemplate,
+  type TemplateChannel,
   resolveFormUrl,
   templateVarsFromLead,
 } from "@/lib/outreach-templates";
 import { DEFAULT_STAFF_NAME } from "@/lib/constants";
+import {
+  setDefaultOutreachTemplate,
+  type OutreachTemplatesResult,
+} from "@/actions/outreachTemplates";
+import { OutreachTemplatesDialog } from "@/components/settings/OutreachTemplatesDialog";
 import { getOutreachBlockReasons } from "@/lib/outreach-guard";
 import {
   buildAutofillPayload,
@@ -64,7 +71,17 @@ interface Props {
   >;
   initialLogs: OutreachLog[];
   staff?: string[];
+  outreachTemplates?: OutreachTemplatesResult;
   onStatusChange?: (status: string) => void;
+}
+
+const FALLBACK_TEMPLATES: OutreachTemplatesResult = {
+  form: { templates: [builtinTemplate("form")], defaultId: BUILTIN_TEMPLATE_ID },
+  email: { templates: [builtinTemplate("email")], defaultId: BUILTIN_TEMPLATE_ID },
+};
+
+function pickTemplate(list: OutreachTemplate[], id: string): OutreachTemplate {
+  return list.find((t) => t.id === id) ?? list[0];
 }
 
 const CHANNEL_LABEL: Record<OutreachChannel, string> = {
@@ -95,6 +112,7 @@ export function OutreachSection({
   lead,
   initialLogs,
   staff = [DEFAULT_STAFF_NAME],
+  outreachTemplates = FALLBACK_TEMPLATES,
   onStatusChange,
 }: Props) {
   const vars = templateVarsFromLead(lead);
@@ -102,9 +120,46 @@ export function OutreachSection({
   const [activeTab, setActiveTab] = useState<"email" | "form">("email");
   const [sending, setSending] = useState(false);
 
-  const [emailSubject, setEmailSubject] = useState(() => buildEmailSubject(vars));
-  const [emailBody, setEmailBody] = useState(() => buildEmailBody(vars));
-  const [formBody, setFormBody] = useState(() => buildFormBody(vars));
+  const [templates, setTemplates] = useState<Record<TemplateChannel, OutreachTemplate[]>>({
+    form: outreachTemplates.form.templates,
+    email: outreachTemplates.email.templates,
+  });
+  const [templateIds, setTemplateIds] = useState<Record<TemplateChannel, string>>({
+    form: outreachTemplates.form.defaultId,
+    email: outreachTemplates.email.defaultId,
+  });
+  const [templateDialog, setTemplateDialog] = useState<TemplateChannel | null>(null);
+  const currentTemplate = (ch: TemplateChannel) => pickTemplate(templates[ch], templateIds[ch]);
+
+  const [emailSubject, setEmailSubject] = useState(() =>
+    renderTemplate(currentTemplate("email").subject ?? "", vars)
+  );
+  const [emailBody, setEmailBody] = useState(() =>
+    renderTemplate(currentTemplate("email").body, vars)
+  );
+  const [formBody, setFormBody] = useState(() =>
+    renderTemplate(currentTemplate("form").body, vars)
+  );
+
+  function applyTemplate(t: OutreachTemplate) {
+    setTemplateIds((prev) => ({ ...prev, [t.channel]: t.id }));
+    if (t.channel === "email") {
+      setEmailSubject(renderTemplate(t.subject ?? "", vars));
+      setEmailBody(renderTemplate(t.body, vars));
+    } else {
+      setFormBody(renderTemplate(t.body, vars));
+    }
+  }
+
+  /** テンプレートを選ぶ（次回からこれが最初に選ばれる） */
+  function chooseTemplate(channel: TemplateChannel, id: string) {
+    const t = templates[channel].find((x) => x.id === id);
+    if (!t) return;
+    applyTemplate(t);
+    setDefaultOutreachTemplate(channel, id).catch(() => {
+      toast.error("テンプレートの選択を保存できませんでした");
+    });
+  }
 
   const [editLog, setEditLog] = useState<OutreachLog | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<OutreachLog | null>(null);
@@ -257,6 +312,12 @@ export function OutreachSection({
             </p>
           )}
           <BlockNotice reasons={emailBlockReasons} />
+          <TemplatePicker
+            templates={templates.email}
+            value={currentTemplate("email").id}
+            onChange={(id) => chooseTemplate("email", id)}
+            onEdit={() => setTemplateDialog("email")}
+          />
           <div className="space-y-1">
             <Label>件名</Label>
             <Input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} />
@@ -282,10 +343,7 @@ export function OutreachSection({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setEmailSubject(buildEmailSubject(vars));
-                setEmailBody(buildEmailBody(vars));
-              }}
+              onClick={() => applyTemplate(currentTemplate("email"))}
             >
               文面をリセット
             </Button>
@@ -320,6 +378,12 @@ export function OutreachSection({
               </a>
             </p>
           )}
+          <TemplatePicker
+            templates={templates.form}
+            value={currentTemplate("form").id}
+            onChange={(id) => chooseTemplate("form", id)}
+            onEdit={() => setTemplateDialog("form")}
+          />
           <div className="space-y-1">
             <Label>フォーム用本文（クリップボードにコピー）</Label>
             <Textarea
@@ -341,7 +405,7 @@ export function OutreachSection({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setFormBody(buildFormBody(vars))}
+              onClick={() => applyTemplate(currentTemplate("form"))}
             >
               文面をリセット
             </Button>
@@ -355,6 +419,28 @@ export function OutreachSection({
             />
           )}
         </div>
+      )}
+
+      {templateDialog && (
+        <OutreachTemplatesDialog
+          key={templateDialog}
+          channel={templateDialog}
+          onClose={() => setTemplateDialog(null)}
+          templates={templates[templateDialog]}
+          initialId={currentTemplate(templateDialog).id}
+          previewVars={vars}
+          onChange={(next, saved) => {
+            const channel = templateDialog;
+            setTemplates((prev) => ({ ...prev, [channel]: next }));
+            if (saved) {
+              // 保存・追加したテンプレートを選んで本文に反映し、次回のデフォルトにもする
+              applyTemplate(saved);
+              setDefaultOutreachTemplate(channel, saved.id).catch(() => {});
+            } else if (!next.some((t) => t.id === templateIds[channel]) && next[0]) {
+              applyTemplate(next[0]);
+            }
+          }}
+        />
       )}
 
       {/* 編集ダイアログ */}
@@ -386,6 +472,41 @@ export function OutreachSection({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+function TemplatePicker({
+  templates,
+  value,
+  onChange,
+  onEdit,
+}: {
+  templates: OutreachTemplate[];
+  value: string;
+  onChange: (id: string) => void;
+  onEdit: () => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label>テンプレート</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+        >
+          {templates.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+          テンプレートを編集・追加
+        </Button>
+      </div>
+      <p className="text-xs text-slate-400">選んだテンプレートは次回から最初に選ばれます。</p>
     </div>
   );
 }
