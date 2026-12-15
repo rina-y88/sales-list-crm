@@ -30,7 +30,7 @@ export async function createOutreachLog(
   // 送信ガード（特定電子メール法）：配信停止・営業お断り・取得元不明は記録させない
   const { data: lead, error: leadError } = await supabase
     .from("leads")
-    .select("opted_out_at, ad_refusal, email_source")
+    .select("opted_out_at, ad_refusal, email_source, email")
     .eq("id", leadId)
     .single();
   if (leadError) throw new Error(leadError.message);
