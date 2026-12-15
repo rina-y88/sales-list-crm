@@ -13,6 +13,18 @@
     const reply = (data) => window.postMessage({ source: EXT_SOURCE, ...data }, location.origin);
     reply({ type: "ready" });
 
+    // 拡張から：開いたフォームに「営業お断り」があった／読み違いとして入力した → CRM に伝える
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (!msg || (msg.type !== "lead-refused" && msg.type !== "lead-refusal-overridden")) return;
+      reply({
+        type: msg.type,
+        leadId: msg.leadId,
+        requestId: msg.requestId,
+        snippet: msg.snippet,
+        url: msg.url,
+      });
+    });
+
     window.addEventListener("message", async (e) => {
       if (e.source !== window || e.origin !== location.origin) return;
       const msg = e.data;
@@ -22,14 +34,21 @@
       if (msg.type !== "open-form") return;
 
       try {
-        let res = await chrome.runtime.sendMessage({ type: "open", url: msg.url, payload: msg.payload });
+        const open = {
+          type: "open",
+          url: msg.url,
+          payload: msg.payload,
+          leadId: typeof msg.leadId === "string" ? msg.leadId : null,
+          requestId: msg.id,
+        };
+        let res = await chrome.runtime.sendMessage(open);
         if (res && res.needApproval) {
           const ok = window.confirm(
             `「PiscaCreate フォーム自動入力」拡張機能：\n${location.origin} から問い合わせフォームを開いて入力することを許可しますか？\n（許可は一度だけで、次回からは聞きません）`
           );
           if (!ok) return reply({ type: "result", id: msg.id, ok: false, reason: "許可されませんでした" });
           await chrome.runtime.sendMessage({ type: "approve" });
-          res = await chrome.runtime.sendMessage({ type: "open", url: msg.url, payload: msg.payload });
+          res = await chrome.runtime.sendMessage(open);
         }
         reply({ type: "result", id: msg.id, ok: !!(res && res.ok), reason: res && res.reason });
       } catch (err) {
@@ -62,7 +81,7 @@
     const refusal = findRefusal();
     if (refusal) {
       if (isTop) {
-        chrome.runtime.sendMessage({ type: "refused" }).catch(() => {});
+        chrome.runtime.sendMessage({ type: "refused", snippet: refusal, url: location.href }).catch(() => {});
         showRefusalPanel(payload, refusal);
       }
       return;
@@ -485,13 +504,14 @@
       <div class="box">
         <p class="title"><span>PiscaCreate フォーム自動入力</span><button class="x" title="閉じる">×</button></p>
         <p class="ng"><b>このページには営業をお断りする記載があります。</b><br>「${esc(snippet)}」</p>
-        <p class="note">入力はしていません。送らずに、CRM でこのリードの「営業お断り」にチェックを入れてください。</p>
-        <p class="note">営業のお断りではない（読み違い）場合だけ、下のボタンで入力できます。</p>
+        <p class="note">入力はしていません。CRM のこのリードの「営業お断り」に自動でチェックを入れました（このフォームの送信記録も取り消しています）。</p>
+        <p class="note">営業のお断りではない（読み違い）場合だけ、下のボタンで入力できます。CRM のチェックも外れます。</p>
         <button class="b force">読み違いなので入力する</button>
       </div>`;
     root.querySelector(".x").onclick = () => host.remove();
     root.querySelector(".force").onclick = () => {
       host.remove();
+      chrome.runtime.sendMessage({ type: "overridden" }).catch(() => {});
       const result = fillForm(p);
       if (result.filled.length) chrome.runtime.sendMessage({ type: "filled", count: result.filled.length }).catch(() => {});
       showPanel(p, result);

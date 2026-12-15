@@ -26,12 +26,44 @@ const EXT_SOURCE = "pisca-autofill-ext";
 let extensionReady = false;
 const listeners = new Set<() => void>();
 
+/** 拡張から：開いたフォームのページに「営業お断り」があった／読み違いとして入力した */
+export type ExtensionRefusalReport =
+  | { type: "refused"; leadId: string; requestId: string; snippet: string; url: string }
+  | { type: "overridden"; leadId: string; requestId: string };
+
+const refusalListeners = new Set<(r: ExtensionRefusalReport) => void>();
+
+export function onExtensionRefusalReport(fn: (r: ExtensionRefusalReport) => void): () => void {
+  refusalListeners.add(fn);
+  return () => {
+    refusalListeners.delete(fn);
+  };
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.data?.source !== EXT_SOURCE) return;
-    if (e.data.type === "ready" && !extensionReady) {
+    const d = e.data;
+    if (d.type === "ready" && !extensionReady) {
       extensionReady = true;
       listeners.forEach((fn) => fn());
+    }
+    if (
+      (d.type === "lead-refused" || d.type === "lead-refusal-overridden") &&
+      typeof d.leadId === "string" &&
+      typeof d.requestId === "string"
+    ) {
+      const report: ExtensionRefusalReport =
+        d.type === "lead-refused"
+          ? {
+              type: "refused",
+              leadId: d.leadId,
+              requestId: d.requestId,
+              snippet: String(d.snippet ?? ""),
+              url: String(d.url ?? ""),
+            }
+          : { type: "overridden", leadId: d.leadId, requestId: d.requestId };
+      refusalListeners.forEach((fn) => fn(report));
     }
   });
   window.postMessage({ source: PAGE_SOURCE, type: "ping" }, window.location.origin);
@@ -52,12 +84,22 @@ export function useAutofillExtension(): boolean {
   );
 }
 
+/** フォームを開くたびに付ける ID（営業お断りの知らせを、どの操作のものか見分ける） */
+export function newAutofillRequestId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 /**
  * 拡張にフォームを開いて入力してもらう。
  * 初回は拡張がこのCRMを許可するか確認するため、時間がかかることがある。
+ * leadId を渡すと、フォームのページに「営業お断り」があったときに拡張が知らせてくる。
  */
-export function openFormWithAutofill(url: string, payload: AutofillPayload): Promise<void> {
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+export function openFormWithAutofill(
+  url: string,
+  payload: AutofillPayload,
+  options: { leadId?: string; id?: string } = {}
+): Promise<void> {
+  const id = options.id ?? newAutofillRequestId();
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
       window.removeEventListener("message", onMessage);
@@ -73,7 +115,7 @@ export function openFormWithAutofill(url: string, payload: AutofillPayload): Pro
     }
     window.addEventListener("message", onMessage);
     window.postMessage(
-      { source: PAGE_SOURCE, type: "open-form", id, url, payload },
+      { source: PAGE_SOURCE, type: "open-form", id, url, payload, leadId: options.leadId },
       window.location.origin
     );
   });

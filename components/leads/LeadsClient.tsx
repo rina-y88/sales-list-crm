@@ -285,7 +285,7 @@ export function LeadsClient({ leads, total, page, perPage, searchParams, industr
                   setFormFinderTargets([...selected].map(([id, name]) => ({ id, name })))
                 }
               >
-                🔍 フォームURLを探す（{selected.size}件）
+                🔍 フォームURL・営業お断りを確認（{selected.size}件）
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
                 選択解除

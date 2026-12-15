@@ -13,6 +13,14 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(key(tabId));
 });
 
+/** フォームを開いた元の CRM タブに知らせる（タブが閉じられていたら何もしない） */
+function notifyCrm(entry, msg) {
+  if (!entry.leadId || !entry.requestId || entry.openerTabId == null) return;
+  chrome.tabs
+    .sendMessage(entry.openerTabId, { ...msg, leadId: entry.leadId, requestId: entry.requestId })
+    .catch(() => {});
+}
+
 async function approvedOrigins() {
   const { approved = [] } = await chrome.storage.local.get("approved");
   return approved;
@@ -40,7 +48,15 @@ async function handle(msg, sender) {
         openerTabId: sender.tab ? sender.tab.id : undefined,
       });
       await chrome.storage.session.set({
-        [key(tab.id)]: { payload: msg.payload, at: Date.now(), filled: 0 },
+        [key(tab.id)]: {
+          payload: msg.payload,
+          at: Date.now(),
+          filled: 0,
+          // 営業お断りを見つけたときに知らせる先（CRM のタブとリード）
+          leadId: typeof msg.leadId === "string" ? msg.leadId : null,
+          requestId: typeof msg.requestId === "string" ? msg.requestId : null,
+          openerTabId: sender.tab ? sender.tab.id : null,
+        },
       });
       return { ok: true };
     }
@@ -87,8 +103,30 @@ async function handle(msg, sender) {
       const k = key(sender.tab.id);
       const entry = (await chrome.storage.session.get(k))[k];
       if (entry) {
+        const first = !entry.refused && !entry.reported;
         entry.refused = true;
+        entry.reported = true;
         await chrome.storage.session.set({ [k]: entry });
+        if (first) {
+          notifyCrm(entry, {
+            type: "lead-refused",
+            snippet: String(msg.snippet || "").slice(0, 200),
+            url: String(msg.url || sender.url || "").slice(0, 500),
+          });
+        }
+      }
+      return { ok: true };
+    }
+
+    // フォームのページから：「読み違いなので入力する」を押した
+    case "overridden": {
+      if (!sender.tab) return { ok: false };
+      const k = key(sender.tab.id);
+      const entry = (await chrome.storage.session.get(k))[k];
+      if (entry && entry.refused) {
+        entry.refused = false;
+        await chrome.storage.session.set({ [k]: entry });
+        notifyCrm(entry, { type: "lead-refusal-overridden" });
       }
       return { ok: true };
     }

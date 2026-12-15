@@ -7,6 +7,12 @@ import { buildSignature } from "@/lib/outreach-templates";
 import { decideEntry, isMedicalIndustry } from "@/lib/outreach-entry";
 import { fetchSiteText } from "@/lib/site-text";
 import { findContactFormUrl } from "@/lib/contact-form-finder";
+import { findAdRefusal, type AdRefusalHit } from "@/lib/ad-refusal";
+import {
+  checkPageForAdRefusal,
+  saveAdRefusal,
+  scanPagesForAdRefusal,
+} from "@/lib/ad-refusal-server";
 import { generateSalesDraft, hasAnthropicKey, SalesDraftError } from "@/lib/ai/sales-draft";
 import { createOutreachLog } from "@/actions/outreachLogs";
 import { DRAFT_STEP_MIN_DAYS, MISESHIRUBE_LINE_URL } from "@/lib/constants";
@@ -20,7 +26,13 @@ import type {
 
 export type DraftResult =
   | { ok: true; draft: OutreachDraft; foundContactFormUrl?: string }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /** 今回「営業お断り」を自動でチェックしたときの根拠 */
+      adRefusalNote?: string;
+      foundContactFormUrl?: string;
+    };
 
 export type PendingDraft = OutreachDraft & {
   leads: { company_name: string; contact_form_url: string | null; email: string | null } | null;
@@ -100,6 +112,23 @@ export async function createDraftForLead(
   const baseBlocks = getOutreachBlockReasons(lead, "form");
   if (baseBlocks.length > 0) return { ok: false, reason: baseBlocks.join(" / ") };
 
+  async function stopForAdRefusal(hit: AdRefusalHit): Promise<DraftResult> {
+    let adRefusalNote: string | undefined;
+    try {
+      adRefusalNote = await saveAdRefusal(supabase, leadId, hit, "AI下書き");
+      revalidatePath(`/leads/${leadId}`);
+      revalidatePath("/leads");
+    } catch {
+      // チェックを保存できなくても、下書きは作らない
+    }
+    return {
+      ok: false,
+      reason: `サイトに営業お断りの記載があるため作りません（「${hit.snippet}」）。「営業お断り」にチェックを入れました`,
+      adRefusalNote,
+      foundContactFormUrl,
+    };
+  }
+
   // 2. 何通目か
   const { data: logs, error: logsError } = await supabase
     .from("outreach_logs")
@@ -136,11 +165,14 @@ export async function createDraftForLead(
   // 4. チャネル
   let channel: DraftChannel | null = null;
   let foundContactFormUrl: string | undefined;
+  let refusal: AdRefusalHit | null = null;
   if (lead.email?.trim() && lead.email_source) channel = "email";
   else if (lead.contact_form_url?.trim()) channel = "form";
   else if (lead.website?.trim()) {
     // フォームURLが空なら、サイトから探して保存してから続ける
-    const found = await findContactFormUrl(lead.website, 20_000).catch(() => null);
+    const found = await findContactFormUrl(lead.website, 20_000, (page) => {
+      refusal ??= checkPageForAdRefusal(page);
+    }).catch(() => null);
     if (found) {
       await supabase.from("leads").update({ contact_form_url: found.url }).eq("id", leadId);
       lead.contact_form_url = found.url;
@@ -149,6 +181,7 @@ export async function createDraftForLead(
     }
   }
   if (!channel) {
+    if (refusal) return stopForAdRefusal(refusal);
     return {
       ok: false,
       reason: "送り先がありません（メールアドレス＋取得元、または問い合わせフォームURLが必要。サイトからもフォームが見つかりませんでした）",
@@ -170,8 +203,16 @@ export async function createDraftForLead(
     return { ok: false, reason: "APIキーが未設定です（ANTHROPIC_API_KEY）" };
   }
 
-  // 5. 相手のサイトを読む（取れなければ空で続行）
-  const site = await fetchSiteText(lead.website);
+  // 5. 相手のサイトを読む（取れなければ空で続行）。営業お断りの記載があれば作らない
+  const [site, formPageRefusal] = await Promise.all([
+    fetchSiteText(lead.website),
+    !refusal && channel === "form" && !foundContactFormUrl
+      ? scanPagesForAdRefusal([lead.contact_form_url])
+      : Promise.resolve(null),
+  ]);
+  const siteSnippet = site ? findAdRefusal(site.text) : null;
+  refusal ??= siteSnippet && site ? { snippet: siteSnippet, url: site.url } : formPageRefusal;
+  if (refusal) return stopForAdRefusal(refusal);
 
   // 6. Claude で下書き
   const rep = lead.representative_name?.trim();

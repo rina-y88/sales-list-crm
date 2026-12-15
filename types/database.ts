@@ -86,6 +86,8 @@ export interface Lead {
   notes: string | null;
   email_source: EmailSource | null;
   ad_refusal: boolean;
+  /** 営業お断りの根拠（019 未実行の環境では列がない） */
+  ad_refusal_note?: string | null;
   opted_out_at: string | null;
   email_source_note: string | null;
 }

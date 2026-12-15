@@ -18,6 +18,8 @@ interface Props {
   blockReasons: string[];
   /** 下書き作成のついでにサイトからフォームURLが見つかったとき */
   onContactFormFound?: (url: string) => void;
+  /** 下書き作成中にサイトで営業お断りが見つかり、自動でチェックしたとき */
+  onAdRefusalDetected?: (note: string) => void;
   onSent?: (log: OutreachLog) => void;
 }
 
@@ -28,6 +30,7 @@ export function DraftSection({
   contactFormUrl,
   blockReasons,
   onContactFormFound,
+  onAdRefusalDetected,
   onSent,
 }: Props) {
   const [drafts, setDrafts] = useState<OutreachDraft[]>(initialDrafts);
@@ -43,6 +46,8 @@ export function DraftSection({
       const res = await createDraftForLead(leadId, entry ? { entry } : {});
       if (!res.ok) {
         setReason(res.reason);
+        if (res.foundContactFormUrl) onContactFormFound?.(res.foundContactFormUrl);
+        if (res.adRefusalNote) onAdRefusalDetected?.(res.adRefusalNote);
         return;
       }
       setDrafts((prev) => [res.draft, ...prev]);

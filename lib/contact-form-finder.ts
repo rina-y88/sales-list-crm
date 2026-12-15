@@ -105,13 +105,16 @@ export function hasContactForm(html: string): boolean {
  */
 export async function findContactFormUrl(
   website: string,
-  budgetMs = 25_000
+  budgetMs = 25_000,
+  /** 開いたページごとに呼ばれる（営業お断りの確認などに使う） */
+  onPage?: (page: { url: string; html: string }) => void
 ): Promise<FoundContactForm | null> {
   const deadline = Date.now() + budgetMs;
   const left = () => deadline - Date.now();
 
   const top = await fetchHtml(website, Math.min(TOP_TIMEOUT_MS, budgetMs));
   if (!top) return null;
+  onPage?.(top);
 
   const candidates = findContactLinks(top.html, top.url);
   const tried = new Set<string>();
@@ -120,6 +123,7 @@ export async function findContactFormUrl(
     tried.add(url);
     if (left() < 1_500) return { ok: false, page: null };
     const page = await fetchHtml(url, Math.min(PAGE_TIMEOUT_MS, left()));
+    if (page) onPage?.(page);
     return { ok: !!page && hasContactForm(page.html), page };
   }
 

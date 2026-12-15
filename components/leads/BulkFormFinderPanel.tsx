@@ -5,11 +5,12 @@ import Link from "next/link";
 import { findContactFormForLead } from "@/actions/contactForm";
 import { Button } from "@/components/ui/button";
 
-type RowState =
+type RowState = (
   | { state: "waiting" }
   | { state: "running" }
   | { state: "found"; url: string; verified: boolean; alreadySet: boolean }
-  | { state: "notFound"; reason: string };
+  | { state: "notFound"; reason: string }
+) & { adRefusal?: boolean };
 
 /** チェックしたリードの問い合わせフォームURLを、1件ずつサイトから探す */
 export function BulkFormFinderPanel({
@@ -39,6 +40,7 @@ export function BulkFormFinderPanel({
           next = res.ok
             ? { state: "found", url: res.url, verified: res.verified, alreadySet: res.alreadySet }
             : { state: "notFound", reason: res.reason };
+          next.adRefusal = !!res.adRefusalNote;
         } catch {
           next = { state: "notFound", reason: "エラーが発生しました" };
         }
@@ -52,6 +54,7 @@ export function BulkFormFinderPanel({
   const finished = values.filter((r) => r.state === "found" || r.state === "notFound").length;
   const found = values.filter((r) => r.state === "found" && !r.alreadySet).length;
   const notFound = values.filter((r) => r.state === "notFound").length;
+  const refused = values.filter((r) => r.adRefusal).length;
 
   return (
     <div className="bg-white border border-violet-200 rounded-lg p-4 space-y-3">
@@ -60,6 +63,7 @@ export function BulkFormFinderPanel({
           フォームURLを探す {finished} / {targets.length}
           <span className="ml-3 text-sm font-normal text-slate-500">
             見つかった {found} 件・見つからない {notFound} 件
+            {refused > 0 && <span className="text-red-700">・営業お断り {refused} 件</span>}
           </span>
         </p>
         {running ? (
@@ -110,6 +114,11 @@ export function BulkFormFinderPanel({
                 </a>
               )}
               {r.state === "notFound" && <span className="text-xs text-red-700">{r.reason}</span>}
+              {r.adRefusal && (
+                <span className="text-xs shrink-0 rounded bg-red-50 border border-red-200 text-red-700 px-1.5">
+                  営業お断り→チェック済み
+                </span>
+              )}
             </li>
           );
         })}
@@ -117,6 +126,7 @@ export function BulkFormFinderPanel({
       {!running && (
         <p className="text-xs text-slate-500">
           「要確認」は、問い合わせページらしいリンクは見つかったものの、フォームがあるか確かめられなかったものです。開いて確認してください。
+          開いたページに営業お断りの記載があったリードは、自動で「営業お断り」にチェックを入れています（根拠はリード詳細に残っています）。
         </p>
       )}
     </div>

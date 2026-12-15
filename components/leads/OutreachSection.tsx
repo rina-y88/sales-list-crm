@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   createOutreachLog,
@@ -28,9 +28,11 @@ import { OutreachTemplatesDialog } from "@/components/settings/OutreachTemplates
 import { getOutreachBlockReasons } from "@/lib/outreach-guard";
 import {
   buildAutofillPayload,
+  newAutofillRequestId,
   openFormWithAutofill,
   useAutofillExtension,
 } from "@/lib/form-autofill";
+import { AD_REFUSAL_EVENT, type AdRefusalEventDetail } from "@/components/AdRefusalReporter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,6 +75,8 @@ interface Props {
   staff?: string[];
   outreachTemplates?: OutreachTemplatesResult;
   onStatusChange?: (status: string) => void;
+  /** 拡張がフォームで営業お断りを見つけて自動でチェックしたとき（null はチェックを外した） */
+  onAdRefusalDetected?: (note: string | null) => void;
 }
 
 const FALLBACK_TEMPLATES: OutreachTemplatesResult = {
@@ -114,10 +118,13 @@ export function OutreachSection({
   staff = [DEFAULT_STAFF_NAME],
   outreachTemplates = FALLBACK_TEMPLATES,
   onStatusChange,
+  onAdRefusalDetected,
 }: Props) {
   const vars = templateVarsFromLead(lead);
   const [logs, setLogs] = useState<OutreachLog[]>(initialLogs);
-  const [activeTab, setActiveTab] = useState<"email" | "form">("email");
+  const [activeTab, setActiveTab] = useState<"email" | "form">(() =>
+    lead.email?.trim() ? "email" : "form"
+  );
   const [sending, setSending] = useState(false);
 
   const [templates, setTemplates] = useState<Record<TemplateChannel, OutreachTemplate[]>>({
@@ -199,6 +206,49 @@ export function OutreachSection({
     }
   }
 
+  // 拡張で開いたフォーム：営業お断りが見つかったら、そのとき作った送信記録を取り消す
+  const openedForms = useRef(
+    new Map<string, { log: Promise<OutreachLog | null>; body: string; removed?: boolean }>()
+  );
+  const onAdRefusalRef = useRef(onAdRefusalDetected);
+  useEffect(() => {
+    onAdRefusalRef.current = onAdRefusalDetected;
+  });
+
+  useEffect(() => {
+    async function handle(e: Event) {
+      const { leadId: target, requestId, note } = (e as CustomEvent<AdRefusalEventDetail>).detail;
+      if (target !== leadId) return;
+      onAdRefusalRef.current?.(note);
+      const opened = openedForms.current.get(requestId);
+      if (!opened) return;
+      const log = await opened.log;
+      if (!log) return;
+      try {
+        if (note !== null && !opened.removed) {
+          // 入力も送信もしていないので、送信記録を消す
+          await deleteOutreachLog(log.id, leadId);
+          opened.removed = true;
+          setLogs((prev) => prev.filter((l) => l.id !== log.id));
+          toast.info("このフォームの送信記録を取り消しました");
+        } else if (note === null && opened.removed) {
+          // 読み違いとして入力した：送信記録を戻す
+          const saved = await createOutreachLog(leadId, {
+            channel: "form",
+            body: opened.body,
+            staff_name: log.staff_name ?? staff[0],
+          });
+          opened.removed = false;
+          setLogs((prev) => [saved, ...prev]);
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "送信記録を更新できませんでした");
+      }
+    }
+    window.addEventListener(AD_REFUSAL_EVENT, handle);
+    return () => window.removeEventListener(AD_REFUSAL_EVENT, handle);
+  }, [leadId, staff]);
+
   async function handleFormSend() {
     if (!formUrl) {
       toast.error("問い合わせフォームURLまたはWebサイトを入力してください");
@@ -209,12 +259,23 @@ export function OutreachSection({
       return;
     }
     setSending(true);
+    const requestId = newAutofillRequestId();
+    let resolveLog: (log: OutreachLog | null) => void = () => {};
+    if (autofill) {
+      openedForms.current.set(requestId, {
+        log: new Promise((r) => (resolveLog = r)),
+        body: formBody,
+      });
+    }
     try {
       // クリップボード・新規タブはクリック直後でないとブロックされるため先に実行
       if (autofill) {
         // 拡張がタブを開いて入力する（拡張側で開くのでポップアップブロックはかからない）
         navigator.clipboard.writeText(formBody).catch(() => {});
-        await openFormWithAutofill(formUrl, buildAutofillPayload(formBody));
+        await openFormWithAutofill(formUrl, buildAutofillPayload(formBody), {
+          leadId,
+          id: requestId,
+        });
       } else {
         await navigator.clipboard.writeText(formBody);
         window.open(formUrl, "_blank", "noopener,noreferrer");
@@ -223,7 +284,11 @@ export function OutreachSection({
         channel: "form",
         body: formBody,
         staff_name: staff[0],
+      }).catch((err) => {
+        resolveLog(null);
+        throw err;
       });
+      resolveLog(saved);
       setLogs((prev) => [saved, ...prev]);
       onStatusChange?.(OUTREACH_STATUS_BY_CHANNEL.form);
       toast.success(
@@ -232,6 +297,7 @@ export function OutreachSection({
           : "文面をコピーしました。フォームを開いて貼り付けて送信してください"
       );
     } catch (err) {
+      resolveLog(null);
       toast.error(err instanceof Error ? err.message : "記録に失敗しました");
     } finally {
       setSending(false);
@@ -307,8 +373,15 @@ export function OutreachSection({
       {activeTab === "email" ? (
         <div className="space-y-4">
           {!lead.email?.trim() && (
-            <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded p-3">
-              メールアドレスが未入力です。基本情報に追加してください。
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+              メールアドレスが未入力です。基本情報に追加するか、右上の「フォーム」から送ってください。
+              <button
+                type="button"
+                className="ml-2 text-violet-700 underline"
+                onClick={() => setActiveTab("form")}
+              >
+                フォームへ
+              </button>
             </p>
           )}
           <BlockNotice reasons={emailBlockReasons} />

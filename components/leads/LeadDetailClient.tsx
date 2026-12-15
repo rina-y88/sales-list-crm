@@ -157,6 +157,16 @@ export function LeadDetailClient({
     opted_out_at: initial.opted_out_at ?? null,
   });
 
+  // 営業お断りの根拠（019 未実行で列がないときは保存しない）
+  const hasAdRefusalNote = "ad_refusal_note" in initial;
+  const [adRefusalNote, setAdRefusalNote] = useState(initial.ad_refusal_note ?? "");
+
+  /** サイト確認・下書き作成・拡張で「営業お断り」が自動でチェックされたとき */
+  function onAdRefusalDetected(note: string | null) {
+    setForm((prev) => ({ ...prev, ad_refusal: note !== null }));
+    setAdRefusalNote(note ?? "");
+  }
+
   const [callLogs, setCallLogs] = useState<CallLog[]>(initial.call_logs ?? []);
   // 下書きから送信済みにした記録をアウトリーチ履歴に反映するため、ここで持つ
   const [outreachLogs, setOutreachLogs] = useState<OutreachLog[]>(initial.outreach_logs ?? []);
@@ -176,6 +186,12 @@ export function LeadDetailClient({
     setFindingForm(true);
     try {
       const res = await findContactFormForLead(initial.id, form.website || null);
+      if (res.adRefusalNote) {
+        onAdRefusalDetected(res.adRefusalNote);
+        toast.warning("サイトに営業お断りの記載がありました。「営業お断り」にチェックを入れました", {
+          duration: 8000,
+        });
+      }
       if (!res.ok) {
         toast.error(res.reason);
         return;
@@ -214,6 +230,9 @@ export function LeadDetailClient({
         email_source: form.email_source || null,
         email_source_note: form.email_source_note || null,
         ad_refusal: form.ad_refusal ?? false,
+        ...(hasAdRefusalNote
+          ? { ad_refusal_note: form.ad_refusal ? adRefusalNote.trim() || null : null }
+          : {}),
         opted_out_at: form.opted_out_at || null,
       });
       toast.success("保存しました");
@@ -654,6 +673,16 @@ export function LeadDetailClient({
                 />
                 「営業お断り」の表記あり
               </label>
+              {form.ad_refusal && hasAdRefusalNote && (
+                <div className="sm:col-span-1 lg:col-span-2 space-y-1">
+                  <Label>営業お断りの根拠</Label>
+                  <Input
+                    value={adRefusalNote}
+                    onChange={(e) => setAdRefusalNote(e.target.value)}
+                    placeholder="例: お問い合わせページに「営業目的のご連絡はご遠慮ください」"
+                  />
+                </div>
+              )}
               <div className="sm:col-span-1 lg:col-span-2 flex items-center gap-3 flex-wrap text-sm">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -717,6 +746,7 @@ export function LeadDetailClient({
           staff={staff}
           outreachTemplates={outreachTemplates}
           onStatusChange={(status) => setForm((prev) => ({ ...prev, status }))}
+          onAdRefusalDetected={onAdRefusalDetected}
         />
       </div>
 
@@ -727,6 +757,7 @@ export function LeadDetailClient({
         initialSentDraftIds={sentDraftIds}
         contactFormUrl={form.contact_form_url || initial.contact_form_url}
         onContactFormFound={(url) => set("contact_form_url", url)}
+        onAdRefusalDetected={onAdRefusalDetected}
         blockReasons={getOutreachBlockReasons(
           { opted_out_at: form.opted_out_at ?? null, ad_refusal: form.ad_refusal ?? false },
           "form"

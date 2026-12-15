@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PiscaCreate フォーム自動入力",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "営業リスト管理から開いた問い合わせフォームに、送信者情報と本文を入力します（送信はしません）。",
   "permissions": ["storage"],
   "background": {

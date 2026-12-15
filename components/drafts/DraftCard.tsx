@@ -135,7 +135,9 @@ export function DraftCard({
     // 自動入力できなかった欄のために、本文もコピーしておく（クリック直後でないと失敗する）
     navigator.clipboard.writeText(draft.body ?? "").catch(() => {});
     try {
-      await openFormWithAutofill(contactFormUrl, buildAutofillPayload(draft.body ?? "", draft.subject));
+      await openFormWithAutofill(contactFormUrl, buildAutofillPayload(draft.body ?? "", draft.subject), {
+        leadId: draft.lead_id,
+      });
       toast.success("フォームを開いて入力しました。内容を確認して、送信はご自身で押してください");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "フォームを開けませんでした");
